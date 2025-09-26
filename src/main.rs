@@ -134,7 +134,7 @@ impl WindowHandler for Menu {
                 );
 
                 let id = window.id();
-                let window_handler = Box::new(Menu::new(window));
+                let window_handler = Box::new(Self::new(window));
 
                 (id, window_handler)
             }));
@@ -149,25 +149,64 @@ impl WindowHandler for Menu {
 }
 
 fn main() {
-    block_on(async {
-        let event_loop = winit::event_loop::EventLoop::builder().build().unwrap();
+    let library = vulkano::VulkanLibrary::new().expect("no local Culkan library/DLL");
+    let instance = vulkano::instance::Instance::new(
+        library,
+        vulkano::instance::InstanceCreateInfo {
+            flags: vulkano::instance::InstanceCreateFlags::ENUMERATE_PORTABILITY,
+            ..Default::default()
+        },
+    )
+    .expect("failed to create instance");
 
-        let mut app = App::new(Box::new(|event_loop| {
-            let window = std::sync::Arc::new(
-                event_loop
-                    .create_window(winit::window::WindowAttributes::default())
-                    .unwrap(),
-            );
+    let physical_device = instance
+        .enumerate_physical_devices()
+        .expect("could not enumerate devices")
+        .next()
+        .expect("no devices available");
 
-            let id = window.id();
-            let window_handler = Box::new(Menu::new(window));
+    let queue_family_index = physical_device
+        .queue_family_properties()
+        .iter()
+        .enumerate()
+        .position(|(_queue_family_index, queue_family_properties)| {
+            queue_family_properties
+                .queue_flags
+                .contains(vulkano::device::QueueFlags::GRAPHICS)
+        })
+        .expect("couldn't find a graphical queue family") as u32;
 
-            (id, window_handler)
-        }));
+    let (device, mut queues) = vulkano::device::Device::new(
+        physical_device,
+        vulkano::device::DeviceCreateInfo {
+            queue_create_infos: vec![vulkano::device::QueueCreateInfo {
+                queue_family_index,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+    .expect("failed to create device");
 
-        event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
-        event_loop.run_app(&mut app).unwrap();
-    });
+    let queue = queues.next().unwrap();
+
+    let event_loop = winit::event_loop::EventLoop::builder().build().unwrap();
+
+    let mut app = App::new(Box::new(|event_loop| {
+        let window = std::sync::Arc::new(
+            event_loop
+                .create_window(winit::window::WindowAttributes::default())
+                .unwrap(),
+        );
+
+        let id = window.id();
+        let window_handler = Box::new(Menu::new(window));
+
+        (id, window_handler)
+    }));
+
+    event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
+    event_loop.run_app(&mut app).unwrap();
 
     println!("exit");
 }
