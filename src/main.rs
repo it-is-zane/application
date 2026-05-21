@@ -1,8 +1,6 @@
 #![warn(clippy::pedantic, clippy::all, clippy::nursery)]
 
-mod app;
-mod render;
-mod util;
+use zapp::*;
 
 // create views from data
 // views can be reused and interpolated
